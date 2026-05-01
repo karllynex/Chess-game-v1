@@ -1,97 +1,162 @@
-<!DOCTYPE html><html lang="en">
+
+<!DOCTYPE html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>♟ Karl Lynex Chess</title>
-<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,700;0,900;1,700&family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Cinzel+Decorative:wght@400;700&family=Cinzel:wght@400;600;700&display=swap" rel="stylesheet"><script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script><script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script><style>
-/* ===== UI SAME (UNCHANGED) ===== */
-:root{--gold:#c9a84c;--gold2:#e8cc7a;--gold3:#f5e0a0;--dark:#06050a;--dark2:#0d0b12;--dark3:#131018;--dark4:#1a1624;--panel:#0f0d15;--border:#2a2238;--border2:#3d3050;--sq:54px;--psz:34px;}
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;}
-body{font-family:'EB Garamond',Georgia,serif;background:var(--dark);min-height:100vh;color:#c8b8e8;overflow-x:hidden;}
-#cv{position:fixed;inset:0;z-index:0;pointer-events:none;opacity:.45;}
-.orb{position:fixed;border-radius:50%;filter:blur(90px);opacity:.1;pointer-events:none;z-index:0;}
-.o1{width:500px;height:500px;background:radial-gradient(#6a3090,transparent);top:-80px;left:-80px;animation:of 18s ease-in-out infinite;}
-.o2{width:400px;height:400px;background:radial-gradient(#1a3a9a,transparent);bottom:-60px;right:-60px;animation:of 22s ease-in-out infinite reverse;}
-.o3{width:280px;height:280px;background:radial-gradient(#7a5010,transparent);top:45%;left:50%;transform:translate(-50%,-50%);animation:of 15s ease-in-out infinite 4s;}
-@keyframes of{0%,100%{transform:translate(0,0)}40%{transform:translate(25px,-18px)}70%{transform:translate(-15px,22px)}}
-.app{position:relative;z-index:1;display:flex;flex-direction:column;min-height:100vh;}
-.hdr{text-align:center;padding:26px 20px 18px;}
-.hdr-title{font-family:'Cinzel Decorative',serif;font-size:32px;color:var(--gold);}
-.main{display:flex;justify-content:center;gap:14px;padding:18px;flex-wrap:wrap;}
-.pnl{background:#0f0d15;border:1px solid #2a2238;border-radius:8px;}
-.mb{padding:10px;cursor:pointer}
-.sq{width:54px;height:54px;display:flex;align-items:center;justify-content:center;font-size:28px;cursor:pointer}
-.li{background:#d4b483}.dk{background:#7a4a2a}
-.pc{font-size:34px}
-</style></head>
-<body><div class="app"><div class="hdr">
-  <div class="hdr-title">♟ Karl Lynex Chess</div>
-</div><div class="main"><div class="pnl">
-<button class="mb" onclick="setMode('ai')">AI</button>
-<button class="mb" onclick="setMode('local')">2 Player</button>
-<button class="mb" onclick="setMode('online')">Online</button><input id="ri" placeholder="Room ID">
-<button onclick="joinRoom()">Join</button>
-</div><div id="board"></div></div></div><script>
+<title>♟ Karl Lynex Chess - Multiplayer</title>
 
-// ===== FIREBASE FIXED =====
-const firebaseConfig = {
-  apiKey: "AIzaSyAD1OvxvH3eAyxJLqEmll_08XXkd3pQFGk",
-  authDomain: "karl-lynex-chess.firebaseapp.com",
-  databaseURL: "https://karl-lynex-chess-default-rtdb.firebaseio.com",
-  projectId: "karl-lynex-chess",
-  storageBucket: "karl-lynex-chess.appspot.com",
-  messagingSenderId: "353557704281",
-  appId: "1:353557704281:web:aab066ccbb82906d810b48"
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond&family=Cinzel:wght@400;700&display=swap" rel="stylesheet">
+
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-database.js"></script>
+
+<style>
+body{margin:0;background:#0b0a10;color:#cbb;}
+.wrap{display:flex;flex-direction:column;align-items:center;padding:10px;}
+.board{display:grid;grid-template-columns:repeat(8,55px);margin-top:10px;}
+.sq{width:55px;height:55px;display:flex;align-items:center;justify-content:center;font-size:30px;cursor:pointer;}
+.w{background:#e6d2a2;}
+.b{background:#8b5a2b;}
+.sel{outline:2px solid yellow;}
+.top{display:flex;gap:10px;align-items:center;}
+input,button{padding:8px;font-size:14px;}
+</style>
+</head>
+
+<body>
+<div class="wrap">
+
+<div class="top">
+<input id="room" placeholder="Room ID">
+<button onclick="joinRoom()">Join</button>
+<button onclick="newGame()">New Game</button>
+</div>
+
+<div id="status">Offline</div>
+
+<div class="board" id="board"></div>
+
+</div>
+
+<script>
+// ---------- FIREBASE ----------
+const FBC = {
+  apiKey: "YOUR_API_KEY",
+  authDomain: "YOUR.firebaseapp.com",
+  databaseURL: "https://YOUR-default-rtdb.firebaseio.com",
+  projectId: "YOUR_ID"
 };
 
-if(!firebase.apps.length){firebase.initializeApp(firebaseConfig);}
+firebase.initializeApp(FBC);
 const db = firebase.database();
 
-// ===== GAME =====
-let board=[],sel=null,turn='w',mode='ai',room=null,ref=null,color='w';
+// ---------- GAME ----------
+let board=[],sel=null,turn="w",room=null,color=null;
 
 function init(){
-board=[
-["bR","bN","bB","bQ","bK","bB","bN","bR"],
-["bP","bP","bP","bP","bP","bP","bP","bP"],
-[null,null,null,null,null,null,null,null],
-[null,null,null,null,null,null,null,null],
-[null,null,null,null,null,null,null,null],
-[null,null,null,null,null,null,null,null],
-["wP","wP","wP","wP","wP","wP","wP","wP"],
-["wR","wN","wB","wQ","wK","wB","wN","wR"]
-];render();}
-
-function render(){
-let b=document.getElementById('board');b.innerHTML='';
-for(let r=0;r<8;r++)for(let c=0;c<8;c++){
-let d=document.createElement('div');d.className='sq '+((r+c)%2?'dk':'li');
-d.textContent=board[r][c]||'';
-d.onclick=()=>click(r,c);
-b.appendChild(d);
-}}
-
-function click(r,c){
-if(sel){move(sel[0],sel[1],r,c);sel=null;}else if(board[r][c])sel=[r,c];render();if(mode==='online')sync();}
-
-function move(fr,fc,tr,tc){board[tr][tc]=board[fr][fc];board[fr][fc]=null;turn=turn==='w'?'b':'w';}
-
-function setMode(m){mode=m;}
-
-// ===== ONLINE =====
-function joinRoom(){
-room=document.getElementById('ri').value;
-if(!room)return;
-ref=db.ref('rooms/'+room);
-ref.once('value',s=>{
-if(!s.val())ref.set({board,turn});else{board=s.val().board;turn=s.val().turn;}
-render();
-});
-ref.on('value',s=>{let d=s.val();if(d){board=d.board;turn=d.turn;render();}});
+  board = Array(8).fill().map(()=>Array(8).fill(null));
+  const back=["r","n","b","q","k","b","n","r"];
+  for(let i=0;i<8;i++){
+    board[1][i]={t:"p",c:"b"};
+    board[6][i]={t:"p",c:"w"};
+    board[0][i]={t:back[i],c:"b"};
+    board[7][i]={t:back[i],c:"w"};
+  }
+  render();
 }
 
-function sync(){if(ref)ref.set({board,turn});}
+function render(){
+  const el=document.getElementById("board");
+  el.innerHTML="";
+  for(let r=0;r<8;r++){
+    for(let c=0;c<8;c++){
+      const d=document.createElement("div");
+      d.className="sq "+((r+c)%2?"b":"w");
+      if(sel && sel[0]==r && sel[1]==c) d.classList.add("sel");
+
+      const p=board[r][c];
+      if(p) d.textContent=piece(p);
+
+      d.onclick=()=>click(r,c);
+      el.appendChild(d);
+    }
+  }
+}
+
+function piece(p){
+  const m={
+    pw:"♙",pb:"♟",
+    rw:"♖",rb:"♜",
+    nw:"♘",nb:"♞",
+    bw:"♗",bb:"♝",
+    qw:"♕",qb:"♛",
+    kw:"♔",kb:"♚"
+  };
+  return m[p.t+p.c];
+}
+
+function click(r,c){
+  if(color && turn!==color) return;
+
+  if(sel){
+    move(sel,[r,c]);
+    sel=null;
+  }else{
+    if(board[r][c] && board[r][c].c===turn){
+      sel=[r,c];
+    }
+  }
+  render();
+}
+
+function move(a,b){
+  const p=board[a[0]][a[1]];
+  board[b[0]][b[1]]=p;
+  board[a[0]][a[1]]=null;
+
+  turn = turn==="w"?"b":"w";
+  sync();
+}
+
+function joinRoom(){
+  room=document.getElementById("room").value;
+  if(!room) return;
+
+  const ref=db.ref("chess/"+room);
+
+  ref.once("value",snap=>{
+    if(!snap.exists()){
+      color="w";
+      init();
+      ref.set({board,turn});
+      document.getElementById("status").innerText="Room Created (You: White)";
+    }else{
+      color="b";
+      document.getElementById("status").innerText="Joined (You: Black)";
+    }
+  });
+
+  ref.on("value",snap=>{
+    const d=snap.val();
+    if(!d) return;
+    board=d.board;
+    turn=d.turn;
+    render();
+  });
+}
+
+function sync(){
+  if(!room) return;
+  db.ref("chess/"+room).set({board,turn});
+}
+
+function newGame(){
+  init();
+  sync();
+}
 
 init();
-</script></body>
-  </html>
+</script>
+</body>
+</html>
